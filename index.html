@@ -4,311 +4,276 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#172554">
 <title>Ludo Classic</title>
 <style>
-* { box-sizing: border-box; }
-body {
-  margin: 0; padding: 14px;
-  background: #172554; color: white;
-  font-family: Arial, sans-serif; text-align: center;
-}
-main { max-width: 520px; margin: auto; }
-h1 { margin: 8px; }
-canvas {
-  width: 100%; background: white;
-  border-radius: 12px; touch-action: manipulation;
-}
-button, select {
-  padding: 13px; margin: 5px;
-  border: 0; border-radius: 9px;
-  font-size: 16px;
-}
-button { background: #16a34a; color: white; }
-#roll { font-size: 20px; font-weight: bold; }
-#message {
-  background: white; color: #172554;
-  border-radius: 10px; padding: 12px;
-  margin: 10px 0;
-}
+*{box-sizing:border-box}
+body{margin:0;background:#18212b;color:white;font-family:Arial;text-align:center;padding:12px}
+h1{margin:8px;color:#fff}
+#controls{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:12px}
+button,select{padding:12px;border:0;border-radius:8px;font-size:16px;font-weight:bold}
+button{background:#ffc928;color:#222}
+#dice{font-size:22px;min-width:130px}
+#status{margin:12px;font-size:17px;min-height:24px}
+canvas{width:min(96vw,600px);height:auto;background:white;border:4px solid white;border-radius:5px;touch-action:manipulation}
+.small{font-size:12px;color:#cbd5e1}
 </style>
 </head>
 <body>
-<main>
 <h1>🎲 LUDO CLASSIC</h1>
-<p>Local Multiplayer</p>
-
-<div>
-  Players:
-  <select id="playerCount" onchange="resetGame()">
-    <option value="2">2 Players</option>
-    <option value="3">3 Players</option>
-    <option value="4" selected>4 Players</option>
-  </select>
+<div id="controls">
+<select id="players">
+<option value="2">2 Players</option>
+<option value="3">3 Players</option>
+<option value="4" selected>4 Players</option>
+</select>
+<button onclick="newGame()">New Game</button>
+<button id="dice" onclick="rollDice()">🎲 Roll Dice</button>
 </div>
-
-<div id="message">Red starts. Roll the dice!</div>
+<div id="status">Choose players and roll the dice.</div>
 <canvas id="board" width="600" height="600"></canvas>
-<h2 id="dice">🎲 -</h2>
-<button id="roll" onclick="rollDice()">ROLL DICE</button>
-<button onclick="resetGame()">NEW GAME</button>
-<p id="turn"></p>
-</main>
+<p class="small">Local multiplayer · Pass the phone between players</p>
 
 <script>
-const canvas = document.getElementById("board");
-const ctx = canvas.getContext("2d");
+const canvas=document.getElementById("board");
+const ctx=canvas.getContext("2d");
+const cell=40;
+const colors=["#e53935","#2196f3","#43a047","#fbc02d"];
+const names=["Red","Blue","Green","Yellow"];
+const starts=[0,13,26,39];
+const safe=[0,8,13,21,26,34,39,47];
 
-const names = ["RED", "BLUE", "GREEN", "YELLOW"];
-const colors = ["#e53935", "#1e88e5", "#43a047", "#fdd835"];
-const starts = [0, 13, 26, 39];
-const safe = [0, 8, 13, 21, 26, 34, 39, 47];
-
-// 52 squares around a 14 x 14 square track
-const track = [];
-for (let x=0; x<14; x++) track.push([x,0]);
-for (let y=1; y<14; y++) track.push([13,y]);
-for (let x=12; x>=0; x--) track.push([x,13]);
-for (let y=12; y>=1; y--) track.push([0,y]);
-
-const bases = [
-  [[1,1],[3,1],[1,3],[3,3]],
-  [[10,1],[12,1],[10,3],[12,3]],
-  [[1,10],[3,10],[1,12],[3,12]],
-  [[10,10],[12,10],[10,12],[12,12]]
+const track=[
+[1,6],[2,6],[3,6],[4,6],[5,6],
+[6,5],[6,4],[6,3],[6,2],[6,1],[6,0],
+[7,0],[8,0],
+[8,1],[8,2],[8,3],[8,4],[8,5],
+[9,6],[10,6],[11,6],[12,6],[13,6],[14,6],
+[14,7],[14,8],
+[13,8],[12,8],[11,8],[10,8],[9,8],
+[8,9],[8,10],[8,11],[8,12],[8,13],[8,14],
+[7,14],[6,14],
+[6,13],[6,12],[6,11],[6,10],[6,9],
+[5,8],[4,8],[3,8],[2,8],[1,8],[0,8],
+[0,7],[0,6]
 ];
 
-let tokens, current, dice, rolled, finished, playerCount;
+const home=[
+[[1,7],[2,7],[3,7],[4,7],[5,7]],
+[[7,1],[7,2],[7,3],[7,4],[7,5]],
+[[13,7],[12,7],[11,7],[10,7],[9,7]],
+[[7,13],[7,12],[7,11],[7,10],[7,9]]
+];
 
-function resetGame() {
-  playerCount = Number(document.getElementById("playerCount").value);
-  tokens = names.map(() => [-1,-1,-1,-1]);
-  current = 0;
-  dice = 0;
-  rolled = false;
-  finished = false;
-  document.getElementById("dice").textContent = "🎲 -";
-  document.getElementById("message").textContent = "Red starts. Roll the dice!";
-  document.getElementById("roll").disabled = false;
-  draw();
-  updateTurn();
+const bases=[
+[[2,2],[4,2],[2,4],[4,4]],
+[[10,2],[12,2],[10,4],[12,4]],
+[[10,10],[12,10],[10,12],[12,12]],
+[[2,10],[4,10],[2,12],[4,12]]
+];
+
+let count=4,turn=0,dice=0,rolled=false,finished=false;
+let tokens=[];
+
+function newGame(){
+ count=Number(document.getElementById("players").value);
+ turn=0;dice=0;rolled=false;finished=false;
+ tokens=Array.from({length:4},()=>Array.from({length:4},()=>-1));
+ document.getElementById("status").textContent="Red starts. Roll the dice!";
+ document.getElementById("dice").textContent="🎲 Roll Dice";
+ draw();
 }
 
-function updateTurn() {
-  document.getElementById("turn").textContent =
-    "Current player: " + names[current];
+function nextPlayer(){
+ turn=(turn+1)%count;
+ rolled=false;
+ dice=0;
+ document.getElementById("dice").textContent="🎲 Roll Dice";
+ document.getElementById("status").textContent=names[turn]+" player's turn. Roll!";
+ draw();
 }
 
-function cellCenter(x,y) {
-  return {x: 21 + x*40, y: 21 + y*40};
+function rollDice(){
+ if(finished||rolled)return;
+ dice=Math.floor(Math.random()*6)+1;
+ rolled=true;
+ document.getElementById("dice").textContent="🎲 "+dice;
+ document.getElementById("status").textContent=
+ names[turn]+" rolled "+dice+". Tap a token to move.";
+ const moves=tokens[turn].some(p=>
+ (p===-1&&dice===6)||(p>=0&&p<56&&p+dice<=56)
+ );
+ if(!moves){
+  document.getElementById("status").textContent=
+  names[turn]+" rolled "+dice+". No legal move.";
+  setTimeout(nextPlayer,1100);
+ }
 }
 
-function tokenCell(player,index) {
-  const p = tokens[player][index];
-
-  if (p === -1) return bases[player][index];
-
-  if (p <= 51) return track[(starts[player]+p)%52];
-
-  // Home stretch, leading from the player's starting side
-  const home = [
-    [[6,1],[6,2],[6,3],[6,4],[6,5]],
-    [[12,6],[11,6],[10,6],[9,6],[8,6]],
-    [[7,12],[7,11],[7,10],[7,9],[7,8]],
-    [[1,7],[2,7],[3,7],[4,7],[5,7]]
-  ];
-
-  if (p <= 56) return home[player][p-52];
-  return [6,6];
+function position(player,progress){
+ if(progress===-1)return null;
+ if(progress>=56)return [7,7];
+ if(progress>=51)return home[player][progress-51];
+ return track[(starts[player]+progress)%52];
 }
 
-function draw() {
-  ctx.clearRect(0,0,600,600);
-  ctx.fillStyle = "#fff";
-  ctx.fillRect(0,0,600,600);
+function moveToken(player,index){
+ let p=tokens[player][index];
+ if(p===-1){
+  if(dice!==6)return;
+  p=0;
+ }else{
+  p+=dice;
+ }
+ tokens[player][index]=p;
 
-  // Four home bases
-  const zones = [
-    [0,0], [10,0], [0,10], [10,10]
-  ];
-
-  zones.forEach(([x,y],i) => {
-    ctx.fillStyle = colors[i];
-    ctx.fillRect(20+x*40,20+y*40,160,160);
-    ctx.fillStyle = "#fff";
-    ctx.fillRect(60+x*40,60+y*40,80,80);
-  });
-
-  // Track squares
-  track.forEach(([x,y],i) => {
-    const p = cellCenter(x,y);
-    ctx.fillStyle = safe.includes(i) ? "#cbd5e1" : "#fff";
-    ctx.fillRect(p.x-18,p.y-18,36,36);
-    ctx.strokeStyle = "#475569";
-    ctx.strokeRect(p.x-18,p.y-18,36,36);
-  });
-
-  // Home paths
-  const homes = [
-    [[6,1],[6,2],[6,3],[6,4],[6,5]],
-    [[12,6],[11,6],[10,6],[9,6],[8,6]],
-    [[7,12],[7,11],[7,10],[7,9],[7,8]],
-    [[1,7],[2,7],[3,7],[4,7],[5,7]]
-  ];
-
-  homes.forEach((path,i) => {
-    path.forEach(([x,y]) => {
-      const p = cellCenter(x,y);
-      ctx.fillStyle = colors[i];
-      ctx.fillRect(p.x-18,p.y-18,36,36);
+ if(p<51){
+  const global=(starts[player]+p)%52;
+  if(!safe.includes(global)){
+   for(let other=0;other<count;other++){
+    if(other===player)continue;
+    tokens[other].forEach((op,i)=>{
+     if(op>=0&&op<51&&(starts[other]+op)%52===global){
+      tokens[other][i]=-1;
+     }
     });
-  });
+   }
+  }
+ }
 
-  // Center
-  ctx.fillStyle = "#334155";
-  ctx.fillRect(220,220,160,160);
-  ctx.fillStyle = "white";
-  ctx.font = "bold 22px Arial";
-  ctx.textAlign = "center";
-  ctx.fillText("HOME",300,305);
+ dice=0;rolled=false;
+ document.getElementById("dice").textContent="🎲 Roll Dice";
 
-  // Tokens
-  names.forEach((name,player) => {
-    tokens[player].forEach((position,index) => {
-      const [x,y] = tokenCell(player,index);
-      const p = cellCenter(x,y);
+ if(tokens[player].every(v=>v===56)){
+  finished=true;
+  document.getElementById("status").textContent=
+  "🏆 "+names[player]+" wins the game!";
+  draw();return;
+ }
 
-      ctx.beginPath();
-      ctx.arc(p.x,p.y,13,0,Math.PI*2);
-      ctx.fillStyle = colors[player];
-      ctx.fill();
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = "#111";
-      ctx.stroke();
+ if(p<56&&document.getElementById("status").textContent.includes("rolled 6")){
+  document.getElementById("status").textContent=
+  names[player]+" moved. Roll again!";
+  draw();return;
+ }
 
-      ctx.fillStyle = player === 3 ? "#111" : "#fff";
-      ctx.font = "bold 11px Arial";
-      ctx.fillText(index+1,p.x,p.y+4);
-    });
-  });
+ if(p<56&&dice===6){
+  draw();return;
+ }
+
+ if(p<56&&lastRoll===6){
+  document.getElementById("status").textContent=
+  names[player]+" moved. Roll again!";
+  draw();return;
+ }
+
+ nextPlayer();
 }
 
-function legalTokens() {
-  return tokens[current]
-    .map((p,i) => i)
-    .filter(i => {
-      const p = tokens[current][i];
-      if (p === -1) return dice === 6;
-      return p < 57 && p+dice <= 57;
-    });
+let lastRoll=0;
+const originalRoll=rollDice;
+rollDice=function(){
+ originalRoll();
+ lastRoll=dice;
+};
+
+function rect(x,y,w,h,color){
+ ctx.fillStyle=color;
+ ctx.fillRect(x*cell,y*cell,w*cell,h*cell);
+ ctx.strokeStyle="#333";
+ ctx.lineWidth=1;
+ ctx.strokeRect(x*cell,y*cell,w*cell,h*cell);
 }
 
-function moveToken(index) {
-  if (!rolled || finished) return;
+function square(x,y,color="#fff"){
+ rect(x,y,1,1,color);
+}
 
-  if (!legalTokens().includes(index)) {
-    document.getElementById("message").textContent =
-      "That token cannot move. Choose another token.";
+function draw(){
+ ctx.clearRect(0,0,600,600);
+
+ // Four coloured home areas
+ rect(0,0,6,6,colors[0]);
+ rect(9,0,6,6,colors[1]);
+ rect(9,9,6,6,colors[2]);
+ rect(0,9,6,6,colors[3]);
+
+ // White token yards
+ [[1,1],[10,1],[10,10],[1,10]].forEach(([x,y],i)=>{
+  rect(x,y,4,4,"white");
+  ctx.strokeStyle=colors[i];
+  ctx.lineWidth=4;
+  ctx.strokeRect(x*cell,y*cell,4*cell,4*cell);
+ });
+
+ // Main track
+ track.forEach(([x,y],i)=>{
+  square(x,y,safe.includes(i)?"#e8e8e8":"white");
+ });
+
+ // Home lanes
+ home.forEach((lane,i)=>{
+  lane.forEach(([x,y])=>square(x,y,colors[i]));
+ });
+
+ // Starting squares
+ starts.forEach((s,i)=>{
+  const [x,y]=track[s];
+  square(x,y,colors[i]);
+ });
+
+ // Centre
+ ctx.fillStyle=colors[0];
+ ctx.beginPath();ctx.moveTo(240,240);ctx.lineTo(360,240);ctx.lineTo(300,300);ctx.fill();
+ ctx.fillStyle=colors[1];
+ ctx.beginPath();ctx.moveTo(360,240);ctx.lineTo(360,360);ctx.lineTo(300,300);ctx.fill();
+ ctx.fillStyle=colors[2];
+ ctx.beginPath();ctx.moveTo(360,360);ctx.lineTo(240,360);ctx.lineTo(300,300);ctx.fill();
+ ctx.fillStyle=colors[3];
+ ctx.beginPath();ctx.moveTo(240,360);ctx.lineTo(240,240);ctx.lineTo(300,300);ctx.fill();
+
+ // Tokens
+ for(let pl=0;pl<count;pl++){
+  for(let i=0;i<4;i++){
+   let pos=position(pl,tokens[pl][i]);
+   if(!pos)pos=bases[pl][i];
+   const [x,y]=pos;
+   const cx=x*cell+20,cy=y*cell+20;
+   ctx.beginPath();
+   ctx.arc(cx,cy,12,0,Math.PI*2);
+   ctx.fillStyle=colors[pl];
+   ctx.fill();
+   ctx.lineWidth=3;
+   ctx.strokeStyle="#222";
+   ctx.stroke();
+   ctx.fillStyle="white";
+   ctx.font="bold 12px Arial";
+   ctx.textAlign="center";
+   ctx.textBaseline="middle";
+   ctx.fillText(String(i+1),cx,cy);
+  }
+ }
+}
+
+canvas.addEventListener("click",function(e){
+ if(!rolled||finished)return;
+ const r=canvas.getBoundingClientRect();
+ const x=(e.clientX-r.left)*600/r.width;
+ const y=(e.clientY-r.top)*600/r.height;
+
+ for(let i=0;i<4;i++){
+  let p=tokens[turn][i];
+  let pos=p===-1?bases[turn][i]:position(turn,p);
+  const cx=pos[0]*cell+20,cy=pos[1]*cell+20;
+  if(Math.hypot(x-cx,y-cy)<22){
+   if((p===-1&&dice===6)||(p>=0&&p<56&&p+dice<=56)){
+    moveToken(turn,i);
     return;
+   }
   }
-
-  let old = tokens[current][index];
-  let next = old === -1 ? 0 : old+dice;
-  tokens[current][index] = next;
-
-  let message = names[current] + " moved token " + (index+1) + ".";
-
-  // Capture opponents on non-safe squares
-  if (next <= 51) {
-    const square = (starts[current]+next)%52;
-
-    if (!safe.includes(square)) {
-      names.forEach((name,opponent) => {
-        if (opponent === current) return;
-
-        tokens[opponent].forEach((p,i) => {
-          if (p >= 0 && p <= 51 &&
-              (starts[opponent]+p)%52 === square) {
-            tokens[opponent][i] = -1;
-            message += " Captured " + name + " token!";
-          }
-        });
-      });
-    }
-  }
-
-  if (next === 57) message += " Token reached home!";
-
-  rolled = false;
-
-  if (tokens[current].every(p => p === 57)) {
-    message = "🏆 " + names[current] + " WINS THE GAME!";
-    finished = true;
-  }
-
-  document.getElementById("message").textContent = message;
-  draw();
-
-  if (!finished && dice !== 6) nextPlayer();
-  else if (!finished) {
-    document.getElementById("message").textContent +=
-      " Roll again!";
-  }
-
-  document.getElementById("roll").disabled = finished;
-}
-
-function nextPlayer() {
-  do {
-    current = (current+1)%4;
-  } while (current >= playerCount);
-
-  updateTurn();
-}
-
-function rollDice() {
-  if (rolled || finished) return;
-
-  dice = Math.floor(Math.random()*6)+1;
-  rolled = true;
-
-  document.getElementById("dice").textContent = "🎲 " + dice;
-
-  const moves = legalTokens();
-
-  if (moves.length === 0) {
-    document.getElementById("message").textContent =
-      names[current] + " rolled " + dice + ". No legal move.";
-    rolled = false;
-    nextPlayer();
-    return;
-  }
-
-  document.getElementById("message").textContent =
-    names[current] + " rolled " + dice +
-    ". Tap one of your tokens on the board.";
-
-  draw();
-}
-
-canvas.addEventListener("click", event => {
-  const rect = canvas.getBoundingClientRect();
-  const x = (event.clientX-rect.left)*600/rect.width;
-  const y = (event.clientY-rect.top)*600/rect.height;
-
-  if (!rolled) return;
-
-  tokens[current].forEach((p,i) => {
-    const [cx,cy] = tokenCell(current,i);
-    const center = cellCenter(cx,cy);
-
-    if (Math.hypot(x-center.x,y-center.y)<22) {
-      moveToken(i);
-    }
-  });
+ }
 });
 
-resetGame();
+newGame();
 </script>
 </body>
 </html>
